@@ -1,10 +1,30 @@
-# template-web-library
+# @sharadox/money-web-library
 
-> The skeleton every Sharadox web library starts from: sharadox library-create copies it.
+> Money for web applications: integer minor units with their currency, VAT, discounts, rounding, payment allocation and formatting per locale. Exact (BigInt inside), rounding once by a named mode; shares always add up.
 
 This file describes the repository itself, for language models and agents.
 
-- Repository: https://github.com/Sharadox/template-web-library (Sharadox organization; main branch `index`, work on `<feature>.development` → `development` → `index`)
+- Repository: https://github.com/Sharadox/money-web-library (Sharadox organization; main branch `index`, work on `<feature>.development` → `development` → `index`)
 - Agents: AGENTS.md (purpose, layout, commands, rules, how its specialist agent works); the workspace guide is https://github.com/Sharadox/sharadox-tool/blob/index/AGENTS.md
 - Commands: pnpm install, pnpm test:unit, pnpm build, pnpm lint, pnpm type-check, pnpm verify
 - License: Sharadox Open Source License (Licença de Código Aberto Sharadox) 0.3.0; LICENSE.md links the binding Portuguese text (source/license/portuguese.md) and the English translation (source/license/english.md)
+
+## API (import @sharadox/money-web-library/<path>; types in <path>/type)
+
+- money: createMoney(amount, currency) → Money { amount: whole minor units, currency: "EUR" }
+- integer-divide: divideInteger(numerator: bigint, denominator: bigint, rounding = "half-up"); RoundingMode "half-up" | "half-down" | "half-even" | "up" | "down" | "ceiling" | "floor"
+- decimal-read: readDecimal(number | string) → { units, scale }; decimal-write: writeDecimal(money) → "-12.34"
+- currency-digits: currencyDigits("EUR") → 2; currency-match: matchCurrency(amounts) → code, TypeError on a mix; basis-point-check: checkBasisPoints(value, maximum?)
+- money-add addMoney(first, ...rest); money-sum sumMoney(list, currency); money-subtract subtractMoney(from, amount); money-negate negateMoney; money-compare compareMoney → -1|0|1
+- money-multiply: multiplyMoney(money, factor: number | string, rounding?) exact, rounded once
+- percentage-of: percentageOf(money, basisPoints, rounding?) (23% = 2300)
+- money-allocate: allocateMoney(total, weights: whole numbers) → Money[] adding up exactly (largest remainders, earliest on a tie)
+- money-split: splitMoney(total, basisPoints adding up to 10000) → Money[]
+- tax-from-gross: taxFromGross(gross, basisPoints, rounding?); tax-from-net: taxFromNet(net, basisPoints, rounding?)
+- vat-rate: PORTUGAL_VAT_RATES [{ identifier: "normal", 2300 }, "intermediate" 1300, "reduced" 600, "exempt" 0]; TaxRate
+- discount-apply: applyDiscounts(amount, Discount[], rounding?) → { amount, discount, discounts }; Discount { type: "percentage", basisPoints ≤ 10000 } | { type: "amount", amount }; percentages first (of what is left), then amounts; never below zero
+- total-calculate: calculateTotals({ currency, lines: [{ quantity, unitAmount, taxBasisPoints, discounts? }], discounts?, pricesIncludeTax, taxRounding?: "line" (default) | "rate", rounding? }) → { lines: [{ amount, lineDiscount, wholeDiscount, net, tax, gross }], the same summed, taxes: [{ basisPoints, net, tax, gross }] highest rate first }
+- payment-allocate: allocatePayment(payment, owed[], { strategy?: "in-order" (default) | "proportional" }) → { allocations, unallocated }
+- money-format: formatMoney(money, locale, Intl options?) → "1234,56 €" (pt-PT)
+- money-parse: parseMoney(text, currency, locale) → Money | undefined
+- money-field: <MoneyField label name currency locale defaultValue? onValueChange? invalidError error? hint? /> ("use client"; interface-web-library TextField; hidden input sends minor units)

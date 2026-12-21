@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/money-web-library`, newest first.
 
+## 0.1.1
+
+interface-web-library 0.5.0's and web-library 0.12.1's development builds, the ones account-web-library and the Luis Pires Decor sites use, so a site holds one copy of each.
+
 ## 0.1.0
 
 - Money in whole minor units: create, add, sum, subtract, negate, compare, multiply by decimal quantities, percentages, exact division with seven rounding modes.

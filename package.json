@@ -63,6 +63,7 @@
     "*.{json,md,yml,yaml,scss}": "prettier --write"
   },
   "dependencies": {
+    "@sharadox/interface-web-library": "0.4.0-development.40",
     "@sharadox/web-library": "^0.11.1"
   },
   "devDependencies": {
@@ -79,6 +80,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.1",
     "eslint": "9.39.5",
+    "fast-check": "^5.0.1",
     "happy-dom": "^21.0.4",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.2",

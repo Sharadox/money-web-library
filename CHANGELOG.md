@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/money-web-library`, newest first.
 
+## 0.1.4
+
+Uses interface-web-library 0.5.4-development.56, so the platform installs one copy of it.
+
 ## 0.1.3
 
 interface-web-library 0.5.3: one copy.

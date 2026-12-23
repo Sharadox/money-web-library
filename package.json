@@ -63,7 +63,7 @@
     "*.{json,md,yml,yaml,scss}": "prettier --write"
   },
   "dependencies": {
-    "@sharadox/interface-web-library": "0.5.6-development.63",
+    "@sharadox/interface-web-library": "0.5.7-development.66",
     "@sharadox/web-library": "0.12.1-development.75"
   },
   "devDependencies": {

@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/money-web-library`, newest first.
 
+## 0.1.13
+
+Documentation from its JSDoc: documentation.json, llms.txt and a short README, written by documentation-generate; a shorter agent guide.
+
 ## 0.1.12
 
 interface-web-library 0.5.13: on a phone a card's buttons share the row even when drawn wide.

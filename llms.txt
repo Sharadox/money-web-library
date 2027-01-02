@@ -1,30 +1,171 @@
 # @sharadox/money-web-library
 
-> Money for web applications: integer minor units with their currency, VAT, discounts, rounding, payment allocation and formatting per locale. Exact (BigInt inside), rounding once by a named mode; shares always add up.
+> Money for web applications: integer cents with their currency, VAT, discounts, rounding, payment allocation and formatting per locale.
 
-This file describes the repository itself, for language models and agents.
+Full documentation: https://sharadox.com/en/documentation/money-web-library
 
-- Repository: https://github.com/Sharadox/money-web-library (Sharadox organization; main branch `index`, work on `<feature>.development` → `development` → `index`)
-- Agents: AGENTS.md (purpose, layout, commands, rules, how its specialist agent works); the workspace guide is https://github.com/Sharadox/sharadox-tool/blob/index/AGENTS.md
-- Commands: pnpm install, pnpm test:unit, pnpm build, pnpm lint, pnpm type-check, pnpm verify
-- License: Sharadox Open Source License (Licença de Código Aberto Sharadox) 0.3.0; LICENSE.md links the binding Portuguese text (source/license/portuguese.md) and the English translation (source/license/english.md)
+Money for web applications, exact to the cent:
 
-## API (import @sharadox/money-web-library/<path>; types in <path>/type)
+- **Amounts are whole minor units** (`Money`: `{ amount: 1050, currency: "EUR" }` is €10.50), so sums never drift the way decimal fractions do. Every operation computes exactly (BigInt inside) and rounds once, by a named rounding mode.
+- **Rates are basis points:** 23% is 2300, a 10% discount is 1000.
+- **Shares always add up:** splitting a total (a 50% deposit and 50% on delivery), sharing a discount over lines, or a payment over what is owed never loses or invents a cent.
+- **Tax both ways:** prices that include VAT (what the client pays) or not; rounded per line, as Portuguese invoices do, or once per rate.
+- **Discounts** on a line or the whole, as a percentage or an amount, never below zero.
+- **Formatting and reading per locale:** "1234,56 €" in Portugal, "€1,234.56" in Britain, and a `MoneyField` that sends whole minor units.
 
-- money: createMoney(amount, currency) → Money { amount: whole minor units, currency: "EUR" }
-- integer-divide: divideInteger(numerator: bigint, denominator: bigint, rounding = "half-up"); RoundingMode "half-up" | "half-down" | "half-even" | "up" | "down" | "ceiling" | "floor"
-- decimal-read: readDecimal(number | string) → { units, scale }; decimal-write: writeDecimal(money) → "-12.34"
-- currency-digits: currencyDigits("EUR") → 2; currency-match: matchCurrency(amounts) → code, TypeError on a mix; basis-point-check: checkBasisPoints(value, maximum?)
-- money-add addMoney(first, ...rest); money-sum sumMoney(list, currency); money-subtract subtractMoney(from, amount); money-negate negateMoney; money-compare compareMoney → -1|0|1
-- money-multiply: multiplyMoney(money, factor: number | string, rounding?) exact, rounded once
-- percentage-of: percentageOf(money, basisPoints, rounding?) (23% = 2300)
-- money-allocate: allocateMoney(total, weights: whole numbers) → Money[] adding up exactly (largest remainders, earliest on a tie)
-- money-split: splitMoney(total, basisPoints adding up to 10000) → Money[]
-- tax-from-gross: taxFromGross(gross, basisPoints, rounding?); tax-from-net: taxFromNet(net, basisPoints, rounding?)
-- vat-rate: PORTUGAL_VAT_RATES [{ identifier: "normal", 2300 }, "intermediate" 1300, "reduced" 600, "exempt" 0]; TaxRate
-- discount-apply: applyDiscounts(amount, Discount[], rounding?) → { amount, discount, discounts }; Discount { type: "percentage", basisPoints ≤ 10000 } | { type: "amount", amount }; percentages first (of what is left), then amounts; never below zero
-- total-calculate: calculateTotals({ currency, lines: [{ quantity, unitAmount, taxBasisPoints, discounts? }], discounts?, pricesIncludeTax, taxRounding?: "line" (default) | "rate", rounding? }) → { lines: [{ amount, lineDiscount, wholeDiscount, net, tax, gross }], the same summed, taxes: [{ basisPoints, net, tax, gross }] highest rate first }
-- payment-allocate: allocatePayment(payment, owed[], { strategy?: "in-order" (default) | "proportional" }) → { allocations, unallocated }
-- money-format: formatMoney(money, locale, Intl options?) → "1234,56 €" (pt-PT)
-- money-parse: parseMoney(text, currency, locale) → Money | undefined
-- money-field: <MoneyField label name currency locale defaultValue? onValueChange? invalidError error? hint? /> ("use client"; interface-web-library TextField; hidden input sends minor units)
+## Example
+
+```ts
+import { createMoney } from "@sharadox/money-web-library/money";
+import { calculateTotals } from "@sharadox/money-web-library/total-calculate";
+import { splitMoney } from "@sharadox/money-web-library/money-split";
+import { formatMoney } from "@sharadox/money-web-library/money-format";
+
+const euros = (amount: number) => createMoney(amount, "EUR");
+const totals = calculateTotals({
+  currency: "EUR",
+  pricesIncludeTax: true, // staff type what the client pays
+  discounts: [{ type: "percentage", basisPoints: 500 }], // 5% on the whole
+  lines: [
+    { quantity: 1, unitAmount: euros(85000), taxBasisPoints: 2300 },
+    {
+      quantity: 2,
+      unitAmount: euros(4550),
+      taxBasisPoints: 2300,
+      discounts: [{ type: "percentage", basisPoints: 1000 }],
+    },
+  ],
+});
+totals.gross; // €885.30: lines €807.50 and €77.80
+totals.tax; // €165.55, rounded per line
+const [deposit, remaining] = splitMoney(totals.gross, [5000, 5000]); // €442.65 and €442.65
+formatMoney(deposit, "pt-PT"); // "442,65 €"
+```
+
+## Configuration
+
+Nothing to set up. Tax rates are the caller's: `PORTUGAL_VAT_RATES` lists Portugal's mainland rates (normal 23%, intermediate 13%, reduced 6%, exempt); pass any other `TaxRate` list (Madeira, the Azores, another country, a later change) from your own configuration. Every rounding function takes a `RoundingMode` (half up by default); `calculateTotals` takes `rounding` and `taxRounding`.
+
+## Install
+
+```sh
+pnpm add @sharadox/money-web-library
+```
+
+## API
+
+Each export in a line: its signature and the first sentence of its JSDoc. Its properties, examples and the rest of its words: https://sharadox.com/en/documentation/money-web-library.
+
+### `@sharadox/money-web-library/basis-point-check`
+
+- `checkBasisPoints(basisPoints: number, maximum?: number): void`: Throws a `RangeError` unless a rate in basis points (1% is 100) is a whole number from 0 to `maximum`.
+
+### `@sharadox/money-web-library/currency-digits`
+
+- `currencyDigits(currency: string): number`: The number of digits of a currency's minor unit (2 for the euro, 0 for the yen, 3 for the Bahraini dinar), from the runtime's own currency data.
+
+### `@sharadox/money-web-library/currency-match`
+
+- `matchCurrency(amounts: readonly Money[]): string`: The one currency every amount shares; throws a `TypeError` when they differ, as adding euros to dollars is a bug.
+
+### `@sharadox/money-web-library/decimal-read`
+
+- `readDecimal(value: string | number): Decimal`: Reads a number (as JavaScript writes it, so `0.1` is one tenth) or a decimal string as exact units over a power of ten, for multiplying money by quantities without floating-point error.
+- `interface Decimal`: A decimal number held exactly: `units / scale`, the scale a power of ten.
+
+### `@sharadox/money-web-library/decimal-write`
+
+- `writeDecimal(properties: Money): `${number}``: An amount as an exact decimal string in its currency's major unit, for `Intl.NumberFormat`, fields and exports.
+
+### `@sharadox/money-web-library/discount-apply`
+
+- `applyDiscounts(amount: Money, discounts: readonly Discount[], rounding?: RoundingMode): DiscountResult`: Takes discounts off an amount: the percentages first, each of what is left after the previous ones, in order; then the fixed amounts.
+- `type Discount = { type: "percentage"; basisPoints: number } | { type: "amount"; amount: Money }`: A discount: a percentage of the amount, in basis points (10% is 1000, at most 100%), or a fixed amount.
+- `interface DiscountResult`: An amount after its discounts.
+
+### `@sharadox/money-web-library/integer-divide`
+
+- `divideInteger(numerator: bigint, denominator: bigint, rounding?: RoundingMode): bigint`: Divides two integers exactly and rounds the quotient to a whole number by the given mode (half up by default).
+- `type RoundingMode = "half-up" | "half-down" | "half-even" | "up" | "down" | "ceiling" | "floor"`: How a result between two whole units is rounded: - `half-up`: to the nearest, ties away from zero (commercial rounding, as Portuguese invoices do); - `half-down`: to the nearest, ties toward zero; - `half-even`: to the nearest, ties to the even unit (banker's rounding); - `up`: away from zero; `down`: toward zero; - `ceiling`: toward positive infinity; `floor`: toward negative infinity.
+
+### `@sharadox/money-web-library/money`
+
+- `createMoney(amount: number, currency: string): Money`: An amount of money in whole minor units (cents for the euro), so sums never drift the way decimal fractions do.
+- `interface Money`: An amount of money: whole minor units (cents for the euro) and its ISO 4217 currency code.
+
+### `@sharadox/money-web-library/money-add`
+
+- `addMoney(first: Money, ...rest: Money[]): Money`: Adds amounts of one currency.
+
+### `@sharadox/money-web-library/money-allocate`
+
+- `allocateMoney(total: Money, weights: readonly number[]): Money[]`: Shares an amount in proportion to whole, non-negative weights, so the shares always add up to it exactly: each share is its exact part rounded toward zero, and the units left over go one each to the shares with the largest remainders (the earliest first on a tie).
+
+### `@sharadox/money-web-library/money-compare`
+
+- `compareMoney(one: Money, other: Money): -1 | 0 | 1`: Orders two amounts of one currency: -1, 0 or 1, for `sort`.
+
+### `@sharadox/money-web-library/money-field`
+
+- `MoneyField(properties: MoneyFieldProperties): Element`: A money field: typed the locale's way, the currency symbol as its own section after the typing, written neatly when left, and sent in whole minor units through a hidden input, so the server never parses a locale's decimals.
+- `interface MoneyFieldProperties`
+
+### `@sharadox/money-web-library/money-format`
+
+- `formatMoney(money: Money, locale: string, options?: NumberFormatOptions): string`: Writes an amount the way a locale does, with its currency ("1234,56 €" in Portugal, "€1,234.56" in Britain), exactly, from its minor units.
+
+### `@sharadox/money-web-library/money-multiply`
+
+- `multiplyMoney(money: Money, factor: string | number, rounding?: RoundingMode): Money`: Multiplies an amount by a quantity (whole or decimal, as a number or a string) exactly, then rounds once to the minor unit (half up by default).
+
+### `@sharadox/money-web-library/money-negate`
+
+- `negateMoney(money: Money): Money`: The same amount with the other sign (a refund of a payment).
+
+### `@sharadox/money-web-library/money-parse`
+
+- `parseMoney(text: string, currency: string, locale: string): Money | undefined`: Reads an amount typed the way a locale writes it ("1 234,56 €", "1.234,56" or "1234,56" in Portugal; "€1,234.56" in Britain), with or without the currency, its symbol or code, and groups of three digits.
+
+### `@sharadox/money-web-library/money-split`
+
+- `splitMoney(total: Money, basisPoints: readonly number[]): Money[]`: Splits a total by percentages in basis points that add up to 100% (10,000), such as a payment schedule's 50% deposit and 50% on delivery; the shares always add up to the total (see `allocateMoney`).
+
+### `@sharadox/money-web-library/money-subtract`
+
+- `subtractMoney(from: Money, amount: Money): Money`: Subtracts an amount from another of the same currency.
+
+### `@sharadox/money-web-library/money-sum`
+
+- `sumMoney(amounts: readonly Money[], currency: string): Money`: Sums a list of amounts, which may be empty (zero in the currency given).
+
+### `@sharadox/money-web-library/payment-allocate`
+
+- `allocatePayment(payment: Money, owed: readonly Money[], properties?: PaymentAllocateOptions): PaymentAllocation`: Shares a payment over what each line still owes: in order by default (the first lines are paid in full first), or in proportion to what each owes.
+- `interface PaymentAllocateOptions`: How a payment is shared over what is owed: the first lines first (`in-order`), or all in proportion.
+- `interface PaymentAllocation`: A payment shared over what is owed.
+
+### `@sharadox/money-web-library/percentage-of`
+
+- `percentageOf(money: Money, basisPoints: number, rounding?: RoundingMode): Money`: A percentage of an amount, the percentage in basis points (1% is 100, 23% is 2300), rounded to the minor unit (half up by default).
+
+### `@sharadox/money-web-library/tax-from-gross`
+
+- `taxFromGross(gross: Money, basisPoints: number, rounding?: RoundingMode): Money`: The tax inside an amount that includes it, at a rate in basis points (23% is 2300): `gross × rate / (100% + rate)`, rounded to the minor unit (half up by default).
+
+### `@sharadox/money-web-library/tax-from-net`
+
+- `taxFromNet(net: Money, basisPoints: number, rounding?: RoundingMode): Money`: The tax on an amount that doesn't include it, at a rate in basis points (23% is 2300), rounded to the minor unit (half up by default).
+
+### `@sharadox/money-web-library/total-calculate`
+
+- `calculateTotals(properties: TotalInput): Totals`: Every amount of a quotation or invoice, in this order: 1.
+- `interface TotalLine`: One line of a quotation or invoice.
+- `interface TotalInput`: What `calculateTotals` adds up.
+- `interface LineTotal`: One line's amounts.
+- `interface RateTotal`: The amounts at one tax rate.
+- `interface Totals extends LineTotal`: Every amount of a quotation or invoice; the lines always add up to the totals.
+
+### `@sharadox/money-web-library/vat-rate`
+
+- `PORTUGAL_VAT_RATES: readonly TaxRate[]`: Portugal's mainland VAT rates (Código do IVA, article 18): normal 23%, intermediate 13%, reduced 6%, and exempt.
+- `interface TaxRate`: A tax rate a company uses, named by a kebab-case identifier its words translate.

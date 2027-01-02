@@ -1,0 +1,913 @@
+{
+  "name": "@sharadox/money-web-library",
+  "description": "Money for web applications: integer cents with their currency, VAT, discounts, rounding, payment allocation and formatting per locale.",
+  "homepage": "https://sharadox.com/en/documentation/money-web-library",
+  "install": "pnpm add @sharadox/money-web-library",
+  "guide": "Money for web applications, exact to the cent:\n\n- **Amounts are whole minor units** (`Money`: `{ amount: 1050, currency: \"EUR\" }` is €10.50), so sums never drift the way decimal fractions do. Every operation computes exactly (BigInt inside) and rounds once, by a named rounding mode.\n- **Rates are basis points:** 23% is 2300, a 10% discount is 1000.\n- **Shares always add up:** splitting a total (a 50% deposit and 50% on delivery), sharing a discount over lines, or a payment over what is owed never loses or invents a cent.\n- **Tax both ways:** prices that include VAT (what the client pays) or not; rounded per line, as Portuguese invoices do, or once per rate.\n- **Discounts** on a line or the whole, as a percentage or an amount, never below zero.\n- **Formatting and reading per locale:** \"1234,56 €\" in Portugal, \"€1,234.56\" in Britain, and a `MoneyField` that sends whole minor units.\n\n## Example\n\n```ts\nimport { createMoney } from \"@sharadox/money-web-library/money\";\nimport { calculateTotals } from \"@sharadox/money-web-library/total-calculate\";\nimport { splitMoney } from \"@sharadox/money-web-library/money-split\";\nimport { formatMoney } from \"@sharadox/money-web-library/money-format\";\n\nconst euros = (amount: number) => createMoney(amount, \"EUR\");\nconst totals = calculateTotals({\n  currency: \"EUR\",\n  pricesIncludeTax: true, // staff type what the client pays\n  discounts: [{ type: \"percentage\", basisPoints: 500 }], // 5% on the whole\n  lines: [\n    { quantity: 1, unitAmount: euros(85000), taxBasisPoints: 2300 },\n    {\n      quantity: 2,\n      unitAmount: euros(4550),\n      taxBasisPoints: 2300,\n      discounts: [{ type: \"percentage\", basisPoints: 1000 }],\n    },\n  ],\n});\ntotals.gross; // €885.30: lines €807.50 and €77.80\ntotals.tax; // €165.55, rounded per line\nconst [deposit, remaining] = splitMoney(totals.gross, [5000, 5000]); // €442.65 and €442.65\nformatMoney(deposit, \"pt-PT\"); // \"442,65 €\"\n```\n\n## Configuration\n\nNothing to set up. Tax rates are the caller's: `PORTUGAL_VAT_RATES` lists Portugal's mainland rates (normal 23%, intermediate 13%, reduced 6%, exempt); pass any other `TaxRate` list (Madeira, the Azores, another country, a later change) from your own configuration. Every rounding function takes a `RoundingMode` (half up by default); `calculateTotals` takes `rounding` and `taxRounding`.",
+  "modules": [
+    {
+      "name": "basis-point-check",
+      "summary": "",
+      "exports": [
+        {
+          "name": "checkBasisPoints",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/basis-point-check",
+          "signatures": ["checkBasisPoints(basisPoints: number, maximum?: number): void"],
+          "summary": "Throws a `RangeError` unless a rate in basis points (1% is 100) is a whole number from 0 to `maximum`.",
+          "examples": ["checkBasisPoints(discount.basisPoints, 10_000); // a discount is at most 100%"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "currency-digits",
+      "summary": "",
+      "exports": [
+        {
+          "name": "currencyDigits",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/currency-digits",
+          "signatures": ["currencyDigits(currency: string): number"],
+          "summary": "The number of digits of a currency's minor unit (2 for the euro, 0 for the yen, 3 for the Bahraini dinar), from\nthe runtime's own currency data.",
+          "examples": ["currencyDigits(\"EUR\"); // 2"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "currency-match",
+      "summary": "",
+      "exports": [
+        {
+          "name": "matchCurrency",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/currency-match",
+          "signatures": ["matchCurrency(amounts: readonly Money[]): string"],
+          "summary": "The one currency every amount shares; throws a `TypeError` when they differ, as adding euros to dollars is a bug.",
+          "examples": ["matchCurrency([price, discount]); // \"EUR\""],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "decimal-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readDecimal",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/decimal-read",
+          "signatures": ["readDecimal(value: string | number): Decimal"],
+          "summary": "Reads a number (as JavaScript writes it, so `0.1` is one tenth) or a decimal string as exact units over a power of\nten, for multiplying money by quantities without floating-point error.",
+          "examples": ["readDecimal(2.5); // { units: 25n, scale: 10n }"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Decimal",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/decimal-read/type",
+          "signatures": ["interface Decimal"],
+          "summary": "A decimal number held exactly: `units / scale`, the scale a power of ten.",
+          "examples": [],
+          "members": [
+            {
+              "name": "units",
+              "type": "bigint",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "scale",
+              "type": "bigint",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "decimal-write",
+      "summary": "",
+      "exports": [
+        {
+          "name": "writeDecimal",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/decimal-write",
+          "signatures": ["writeDecimal(properties: Money): `${number}`"],
+          "summary": "An amount as an exact decimal string in its currency's major unit, for `Intl.NumberFormat`, fields and exports.",
+          "examples": ["writeDecimal(createMoney(-5, \"EUR\")); // \"-0.05\""],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "discount-apply",
+      "summary": "",
+      "exports": [
+        {
+          "name": "applyDiscounts",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/discount-apply",
+          "signatures": [
+            "applyDiscounts(amount: Money, discounts: readonly Discount[], rounding?: RoundingMode): DiscountResult"
+          ],
+          "summary": "Takes discounts off an amount: the percentages first, each of what is left after the previous ones, in order;\nthen the fixed amounts. A discount never takes more than is left, so the result never goes below zero.",
+          "examples": [
+            "applyDiscounts(createMoney(10000, \"EUR\"), [{ type: \"percentage\", basisPoints: 1000 }, { type: \"amount\", amount: createMoney(500, \"EUR\") }]);\n// { amount: €85.00, discount: €15.00, discounts: [€10.00, €5.00] }"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Discount",
+          "kind": "type",
+          "import": "@sharadox/money-web-library/discount-apply/type",
+          "signatures": [
+            "type Discount = { type: \"percentage\"; basisPoints: number } | { type: \"amount\"; amount: Money }"
+          ],
+          "summary": "A discount: a percentage of the amount, in basis points (10% is 1000, at most 100%), or a fixed amount.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "DiscountResult",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/discount-apply/type",
+          "signatures": ["interface DiscountResult"],
+          "summary": "An amount after its discounts.",
+          "examples": [],
+          "members": [
+            {
+              "name": "amount",
+              "type": "Money",
+              "optional": false,
+              "summary": "What is left, never below zero.",
+              "default": ""
+            },
+            {
+              "name": "discount",
+              "type": "Money",
+              "optional": false,
+              "summary": "Everything taken off.",
+              "default": ""
+            },
+            {
+              "name": "discounts",
+              "type": "Money[]",
+              "optional": false,
+              "summary": "What each discount took off, in the order given.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "integer-divide",
+      "summary": "",
+      "exports": [
+        {
+          "name": "divideInteger",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/integer-divide",
+          "signatures": ["divideInteger(numerator: bigint, denominator: bigint, rounding?: RoundingMode): bigint"],
+          "summary": "Divides two integers exactly and rounds the quotient to a whole number by the given mode (half up by default).",
+          "examples": ["divideInteger(5n, 2n); // 3n\ndivideInteger(5n, 2n, \"half-even\"); // 2n"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "RoundingMode",
+          "kind": "type",
+          "import": "@sharadox/money-web-library/integer-divide/type",
+          "signatures": [
+            "type RoundingMode = \"half-up\" | \"half-down\" | \"half-even\" | \"up\" | \"down\" | \"ceiling\" | \"floor\""
+          ],
+          "summary": "How a result between two whole units is rounded:\n- `half-up`: to the nearest, ties away from zero (commercial rounding, as Portuguese invoices do);\n- `half-down`: to the nearest, ties toward zero;\n- `half-even`: to the nearest, ties to the even unit (banker's rounding);\n- `up`: away from zero; `down`: toward zero;\n- `ceiling`: toward positive infinity; `floor`: toward negative infinity.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money",
+      "summary": "",
+      "exports": [
+        {
+          "name": "createMoney",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/money",
+          "signatures": ["createMoney(amount: number, currency: string): Money"],
+          "summary": "An amount of money in whole minor units (cents for the euro), so sums never drift the way decimal fractions do.",
+          "examples": ["createMoney(1050, \"EUR\"); // { amount: 1050, currency: \"EUR\" }, €10.50"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Money",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/money/type",
+          "signatures": ["interface Money"],
+          "summary": "An amount of money: whole minor units (cents for the euro) and its ISO 4217 currency code.",
+          "examples": [],
+          "members": [
+            {
+              "name": "amount",
+              "type": "number",
+              "optional": false,
+              "summary": "Whole minor units, a safe integer, negative for credits and refunds.",
+              "default": ""
+            },
+            {
+              "name": "currency",
+              "type": "string",
+              "optional": false,
+              "summary": "The ISO 4217 code, in upper case (\"EUR\").",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money-add",
+      "summary": "",
+      "exports": [
+        {
+          "name": "addMoney",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/money-add",
+          "signatures": ["addMoney(first: Money, ...rest: Money[]): Money"],
+          "summary": "Adds amounts of one currency.",
+          "examples": ["addMoney(createMoney(1000, \"EUR\"), createMoney(50, \"EUR\")); // €10.50"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money-allocate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "allocateMoney",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/money-allocate",
+          "signatures": ["allocateMoney(total: Money, weights: readonly number[]): Money[]"],
+          "summary": "Shares an amount in proportion to whole, non-negative weights, so the shares always add up to it exactly: each\nshare is its exact part rounded toward zero, and the units left over go one each to the shares with the largest\nremainders (the earliest first on a tie). No share is ever of the other sign, or more than a unit from its exact part.",
+          "examples": ["allocateMoney(createMoney(100, \"EUR\"), [1, 1, 1]); // €0.34, €0.33, €0.33"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money-compare",
+      "summary": "",
+      "exports": [
+        {
+          "name": "compareMoney",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/money-compare",
+          "signatures": ["compareMoney(one: Money, other: Money): -1 | 0 | 1"],
+          "summary": "Orders two amounts of one currency: -1, 0 or 1, for `sort`.",
+          "examples": ["payments.sort((one, other) => compareMoney(one.amount, other.amount));"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money-field",
+      "summary": "",
+      "exports": [
+        {
+          "name": "MoneyField",
+          "kind": "component",
+          "import": "@sharadox/money-web-library/money-field",
+          "signatures": ["MoneyField(properties: MoneyFieldProperties): Element"],
+          "summary": "A money field: typed the locale's way, the currency symbol as its own section after the typing, written neatly when\nleft, and sent in whole minor units through a hidden input, so the server never parses a locale's decimals.",
+          "examples": [
+            "<MoneyField label=\"Unit Price\" name=\"unitAmount\" currency=\"EUR\" locale=\"pt-PT\" invalidError=\"Type an Amount, Like 12,50.\" />"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "MoneyFieldProperties",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/money-field/type",
+          "signatures": ["interface MoneyFieldProperties"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "label",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "optional": true,
+              "summary": "The form field's name: it sends the amount in whole minor units (\"123456\" for €1,234.56), empty when none.",
+              "default": ""
+            },
+            {
+              "name": "currency",
+              "type": "string",
+              "optional": false,
+              "summary": "The ISO 4217 code (\"EUR\"); its symbol is the field's suffix.",
+              "default": ""
+            },
+            {
+              "name": "locale",
+              "type": "string",
+              "optional": false,
+              "summary": "How the amount is written and read (\"pt-PT\").",
+              "default": ""
+            },
+            {
+              "name": "defaultValue",
+              "type": "Money",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "onValueChange",
+              "type": "(value: Money | null) => void",
+              "optional": true,
+              "summary": "Every change: the amount, or null while the field is empty or unreadable.",
+              "default": ""
+            },
+            {
+              "name": "invalidError",
+              "type": "string",
+              "optional": false,
+              "summary": "Said once the field is left with something that isn't an amount (\"Type an Amount, Like 12,50.\").",
+              "default": ""
+            },
+            {
+              "name": "error",
+              "type": "string | null",
+              "optional": true,
+              "summary": "What's wrong with the value, from outside (the server); shown over the field's own error.",
+              "default": ""
+            },
+            {
+              "name": "hint",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "id",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "className",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "required",
+              "type": "boolean",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "placeholder",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money-format",
+      "summary": "",
+      "exports": [
+        {
+          "name": "formatMoney",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/money-format",
+          "signatures": ["formatMoney(money: Money, locale: string, options?: NumberFormatOptions): string"],
+          "summary": "Writes an amount the way a locale does, with its currency (\"1234,56 €\" in Portugal, \"€1,234.56\" in Britain),\nexactly, from its minor units. Any `Intl.NumberFormat` option may be added (`currencyDisplay: \"code\"`…).",
+          "examples": ["formatMoney(createMoney(123456, \"EUR\"), \"pt-PT\"); // \"1234,56 €\""],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money-multiply",
+      "summary": "",
+      "exports": [
+        {
+          "name": "multiplyMoney",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/money-multiply",
+          "signatures": ["multiplyMoney(money: Money, factor: string | number, rounding?: RoundingMode): Money"],
+          "summary": "Multiplies an amount by a quantity (whole or decimal, as a number or a string) exactly, then rounds once to the\nminor unit (half up by default).",
+          "examples": ["multiplyMoney(createMoney(1999, \"EUR\"), 2.5); // €49.98 (2.5 m of fabric at €19.99)"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money-negate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "negateMoney",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/money-negate",
+          "signatures": ["negateMoney(money: Money): Money"],
+          "summary": "The same amount with the other sign (a refund of a payment).",
+          "examples": ["negateMoney(createMoney(500, \"EUR\")); // -€5.00"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money-parse",
+      "summary": "",
+      "exports": [
+        {
+          "name": "parseMoney",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/money-parse",
+          "signatures": ["parseMoney(text: string, currency: string, locale: string): Money | undefined"],
+          "summary": "Reads an amount typed the way a locale writes it (\"1 234,56 €\", \"1.234,56\" or \"1234,56\" in Portugal; \"€1,234.56\"\nin Britain), with or without the currency, its symbol or code, and groups of three digits. Gives `undefined` for\nanything else, and for more decimals than the currency has.",
+          "examples": ["parseMoney(\"1234,56\", \"EUR\", \"pt-PT\"); // { amount: 123456, currency: \"EUR\" }"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money-split",
+      "summary": "",
+      "exports": [
+        {
+          "name": "splitMoney",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/money-split",
+          "signatures": ["splitMoney(total: Money, basisPoints: readonly number[]): Money[]"],
+          "summary": "Splits a total by percentages in basis points that add up to 100% (10,000), such as a payment schedule's 50% deposit\nand 50% on delivery; the shares always add up to the total (see `allocateMoney`).",
+          "examples": ["splitMoney(createMoney(10001, \"EUR\"), [5000, 5000]); // €50.01, €50.00"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money-subtract",
+      "summary": "",
+      "exports": [
+        {
+          "name": "subtractMoney",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/money-subtract",
+          "signatures": ["subtractMoney(from: Money, amount: Money): Money"],
+          "summary": "Subtracts an amount from another of the same currency.",
+          "examples": ["subtractMoney(total, paid); // what is still owed"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "money-sum",
+      "summary": "",
+      "exports": [
+        {
+          "name": "sumMoney",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/money-sum",
+          "signatures": ["sumMoney(amounts: readonly Money[], currency: string): Money"],
+          "summary": "Sums a list of amounts, which may be empty (zero in the currency given).",
+          "examples": ["sumMoney(lines.map((line) => line.total), \"EUR\");"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "payment-allocate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "allocatePayment",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/payment-allocate",
+          "signatures": [
+            "allocatePayment(payment: Money, owed: readonly Money[], properties?: PaymentAllocateOptions): PaymentAllocation"
+          ],
+          "summary": "Shares a payment over what each line still owes: in order by default (the first lines are paid in full first), or\nin proportion to what each owes. A line never gets more than it owes; what is left over is `unallocated`, and\neverything always adds up to the payment.",
+          "examples": [
+            "allocatePayment(createMoney(10000, \"EUR\"), [createMoney(6000, \"EUR\"), createMoney(6000, \"EUR\")]);\n// { allocations: [€60.00, €40.00], unallocated: €0.00 }"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PaymentAllocateOptions",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/payment-allocate/type",
+          "signatures": ["interface PaymentAllocateOptions"],
+          "summary": "How a payment is shared over what is owed: the first lines first (`in-order`), or all in proportion.",
+          "examples": [],
+          "members": [
+            {
+              "name": "strategy",
+              "type": "\"in-order\" | \"proportional\"",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PaymentAllocation",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/payment-allocate/type",
+          "signatures": ["interface PaymentAllocation"],
+          "summary": "A payment shared over what is owed.",
+          "examples": [],
+          "members": [
+            {
+              "name": "allocations",
+              "type": "Money[]",
+              "optional": false,
+              "summary": "What goes to each line, in the order given, never more than it owes.",
+              "default": ""
+            },
+            {
+              "name": "unallocated",
+              "type": "Money",
+              "optional": false,
+              "summary": "What is left over (an overpayment, kept as credit or refunded).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "percentage-of",
+      "summary": "",
+      "exports": [
+        {
+          "name": "percentageOf",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/percentage-of",
+          "signatures": ["percentageOf(money: Money, basisPoints: number, rounding?: RoundingMode): Money"],
+          "summary": "A percentage of an amount, the percentage in basis points (1% is 100, 23% is 2300), rounded to the minor unit\n(half up by default).",
+          "examples": ["percentageOf(createMoney(10001, \"EUR\"), 5000); // €50.01"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "tax-from-gross",
+      "summary": "",
+      "exports": [
+        {
+          "name": "taxFromGross",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/tax-from-gross",
+          "signatures": ["taxFromGross(gross: Money, basisPoints: number, rounding?: RoundingMode): Money"],
+          "summary": "The tax inside an amount that includes it, at a rate in basis points (23% is 2300): `gross × rate / (100% + rate)`,\nrounded to the minor unit (half up by default). The net is the gross minus this.",
+          "examples": ["taxFromGross(createMoney(12300, \"EUR\"), 2300); // €23.00"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "tax-from-net",
+      "summary": "",
+      "exports": [
+        {
+          "name": "taxFromNet",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/tax-from-net",
+          "signatures": ["taxFromNet(net: Money, basisPoints: number, rounding?: RoundingMode): Money"],
+          "summary": "The tax on an amount that doesn't include it, at a rate in basis points (23% is 2300), rounded to the minor unit\n(half up by default).",
+          "examples": ["taxFromNet(createMoney(3333, \"EUR\"), 2300); // €7.67"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "total-calculate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "calculateTotals",
+          "kind": "function",
+          "import": "@sharadox/money-web-library/total-calculate",
+          "signatures": ["calculateTotals(properties: TotalInput): Totals"],
+          "summary": "Every amount of a quotation or invoice, in this order:\n1. each line's amount, quantity × unit amount, rounded once;\n2. the line's own discounts (`applyDiscounts`: percentages, then fixed amounts, never below zero);\n3. the whole discounts on the sum of the lines, shared over them in proportion to their amounts (`allocateMoney`);\n4. the tax: taken out of each line (`taxFromGross`) when prices include it, else added (`taxFromNet`); rounded per\n   line, or once per rate and shared over that rate's lines;\n5. the totals: the sums of the lines, and the amounts per rate.",
+          "examples": [
+            "calculateTotals({\n  currency: \"EUR\",\n  pricesIncludeTax: true,\n  discounts: [{ type: \"percentage\", basisPoints: 500 }],\n  lines: [{ quantity: 1, unitAmount: createMoney(85000, \"EUR\"), taxBasisPoints: 2300 }],\n}).gross; // €807.50"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "TotalLine",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/total-calculate/type",
+          "signatures": ["interface TotalLine"],
+          "summary": "One line of a quotation or invoice.",
+          "examples": [],
+          "members": [
+            {
+              "name": "quantity",
+              "type": "string | number",
+              "optional": false,
+              "summary": "How many, whole or decimal (2.5 m of fabric), as a number or a decimal string.",
+              "default": ""
+            },
+            {
+              "name": "unitAmount",
+              "type": "Money",
+              "optional": false,
+              "summary": "The price of one, with tax when `pricesIncludeTax`, without it otherwise.",
+              "default": ""
+            },
+            {
+              "name": "taxBasisPoints",
+              "type": "number",
+              "optional": false,
+              "summary": "The line's tax rate in basis points (23% is 2300).",
+              "default": ""
+            },
+            {
+              "name": "discounts",
+              "type": "readonly Discount[]",
+              "optional": true,
+              "summary": "The line's own discounts (see `applyDiscounts`).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "TotalInput",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/total-calculate/type",
+          "signatures": ["interface TotalInput"],
+          "summary": "What `calculateTotals` adds up.",
+          "examples": [],
+          "members": [
+            {
+              "name": "currency",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "lines",
+              "type": "readonly TotalLine[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "discounts",
+              "type": "readonly Discount[]",
+              "optional": true,
+              "summary": "Discounts on the whole, shared over the lines in proportion to their amounts after their own discounts.",
+              "default": ""
+            },
+            {
+              "name": "pricesIncludeTax",
+              "type": "boolean",
+              "optional": false,
+              "summary": "Whether prices include tax (what the client pays, typed by staff) or not (tax added on top).",
+              "default": ""
+            },
+            {
+              "name": "taxRounding",
+              "type": "\"line\" | \"rate\"",
+              "optional": true,
+              "summary": "Round the tax on each line (`line`, the default, as Portuguese invoices do) or once per rate (`rate`).",
+              "default": ""
+            },
+            {
+              "name": "rounding",
+              "type": "RoundingMode",
+              "optional": true,
+              "summary": "How every amount is rounded to the minor unit; half up by default.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "LineTotal",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/total-calculate/type",
+          "signatures": ["interface LineTotal"],
+          "summary": "One line's amounts.",
+          "examples": [],
+          "members": [
+            {
+              "name": "amount",
+              "type": "Money",
+              "optional": false,
+              "summary": "Quantity × unit amount, before any discount.",
+              "default": ""
+            },
+            {
+              "name": "lineDiscount",
+              "type": "Money",
+              "optional": false,
+              "summary": "What the line's own discounts took off.",
+              "default": ""
+            },
+            {
+              "name": "wholeDiscount",
+              "type": "Money",
+              "optional": false,
+              "summary": "The line's share of the whole discounts.",
+              "default": ""
+            },
+            {
+              "name": "net",
+              "type": "Money",
+              "optional": false,
+              "summary": "Without tax, after every discount.",
+              "default": ""
+            },
+            {
+              "name": "tax",
+              "type": "Money",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "gross",
+              "type": "Money",
+              "optional": false,
+              "summary": "With tax, after every discount: what the client pays for the line.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "RateTotal",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/total-calculate/type",
+          "signatures": ["interface RateTotal"],
+          "summary": "The amounts at one tax rate.",
+          "examples": [],
+          "members": [
+            {
+              "name": "basisPoints",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "net",
+              "type": "Money",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "tax",
+              "type": "Money",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "gross",
+              "type": "Money",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "Totals",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/total-calculate/type",
+          "signatures": ["interface Totals extends LineTotal"],
+          "summary": "Every amount of a quotation or invoice; the lines always add up to the totals.",
+          "examples": [],
+          "members": [
+            {
+              "name": "lines",
+              "type": "LineTotal[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "taxes",
+              "type": "RateTotal[]",
+              "optional": false,
+              "summary": "The amounts per tax rate, highest rate first.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "vat-rate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PORTUGAL_VAT_RATES",
+          "kind": "constant",
+          "import": "@sharadox/money-web-library/vat-rate",
+          "signatures": ["PORTUGAL_VAT_RATES: readonly TaxRate[]"],
+          "summary": "Portugal's mainland VAT rates (Código do IVA, article 18): normal 23%, intermediate 13%, reduced 6%, and exempt.\nOther places and later changes are configuration: pass your own `TaxRate` list.",
+          "examples": ["PORTUGAL_VAT_RATES.find(({ identifier }) => identifier === \"normal\")!.basisPoints; // 2300"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "TaxRate",
+          "kind": "interface",
+          "import": "@sharadox/money-web-library/vat-rate/type",
+          "signatures": ["interface TaxRate"],
+          "summary": "A tax rate a company uses, named by a kebab-case identifier its words translate.",
+          "examples": [],
+          "members": [
+            {
+              "name": "identifier",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "basisPoints",
+              "type": "number",
+              "optional": false,
+              "summary": "The rate in basis points (23% is 2300).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    }
+  ]
+}
